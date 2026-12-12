@@ -72,6 +72,7 @@ h1{font-size:40px}h2{font-size:28px}
 .slot.over{background:color-mix(in srgb,var(--acc) 18%,transparent);border-radius:8px}
 .chip{font:600 16px/1.1 Caveat,cursive;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--l);border-radius:8px;padding:1px 3px 1px 5px;cursor:grab;display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere}
 .chip[data-m=b]{border-left-color:var(--b)}.chip[data-m=d]{border-left-color:var(--d)}
+.chip.cont{border-style:dashed;opacity:.75}.chip.cont>span::after{content:' (продолж.)';font:11px Nunito;color:var(--mut)}
 .chip .x{border:0;background:none;min-height:0;padding:0 2px;color:var(--mut);font:14px Nunito}
 .add{min-height:24px;padding:0 6px;font-size:14px;color:var(--mut);border-style:dashed;background:none}
 .rail{display:grid;gap:16px;position:sticky;top:10px}
@@ -207,7 +208,7 @@ function fmtQty(v){const r=x=>+x.toFixed(2);
 // self-check of the shopping maths
 {const t={recipes:[{id:'a',name:'A',ingredients:[{name:'Мука',qty:'500',unit:'г'},{name:'мука',qty:'1,5',unit:'кг'},{name:'Яйца',qty:2,unit:'шт'},{name:'Сливочное масло растопленное',qty:50,unit:'г'},{name:'Масло (комнатной температуры)',qty:100,unit:'г'}]}],plan:{'2026-01-05':{b:['a'],d:['a']}},prices:{'мука':{price:100,per:'кг'}}};
  console.assert(groups([{g:'Тесто'},{g:'Тесто'},{}]).length===2,'groups self-check failed');
- const l=shopping([new Date(2026,0,5)],t);console.assert(l.length===3&&l[0].q==='4 кг'&&l[0].cost===400&&l[1].name==='Сливочное масло'&&l[1].q==='300 г'&&l[2].name==='Яйцо'&&l[2].q==='4 шт','shopping self-check failed',l)}
+ t.plan['2026-01-06']={b:['^a']};const l=shopping([new Date(2026,0,5),new Date(2026,0,6)],t);console.assert(l.length===3&&l[0].q==='4 кг'&&l[0].cost===400&&l[1].name==='Сливочное масло'&&l[1].q==='300 г'&&l[2].name==='Яйцо'&&l[2].q==='4 шт','shopping self-check failed',l)}
 
 let db=null,tSave;
 const setSaved=t=>{const e=$('#sv');if(e)e.textContent=t};
@@ -236,7 +237,8 @@ function periodBar(){
   return `<div class="bar"><button data-nav="-1" aria-label="Назад">‹</button><h2>${lbl}</h2><button data-nav="1" aria-label="Вперёд">›</button><button data-nav="0">Сегодня</button><span class="grow"></span>
   <div class="seg">${[['week','Неделя'],['2w','2 недели'],['month','Месяц']].map(([k,l])=>`<button data-mode="${k}" class="${ui.mode===k?'on':''}">${l}</button>`).join('')}</div></div>`;
 }
-const chip=(r,m,from)=>`<span class="chip" draggable="${!m||ui.edit}" data-m="${m||''}" data-rid="${r.id}" ${from?`data-from="${from}"`:''}>${from&&r.img?`<img src="${esc(r.img)}" alt="" data-open="${r.id}">`:''}<span data-open="${r.id}">${esc(r.name)}</span>${from&&ui.edit?`<button class="x" data-rm="${from}" aria-label="Убрать">×</button>`:''}</span>`;
+// "^id" in a plan slot = the same dish carried over from the day before: shown, but not counted again in shopping
+const chip=(r,m,from,cont)=>`<span class="chip${cont?' cont':''}" draggable="${!m||ui.edit}" data-m="${m||''}" data-rid="${cont?'^':''}${r.id}" ${from?`data-from="${from}"`:''} ${cont?'title="Продолжение блюда с прошлого дня"':''}>${from&&r.img?`<img src="${esc(r.img)}" alt="" data-open="${r.id}">`:''}<span data-open="${r.id}">${esc(r.name)}</span>${from&&ui.edit?`<button class="x" data-ext="${from}" title="Растянуть на следующий день" aria-label="Растянуть на следующий день">+1 д</button><button class="x" data-rm="${from}" aria-label="Убрать">×</button>`:''}</span>`;
 
 function vPlan(){
   const days=range(),today=iso(new Date()),mon=ui.anchor.getMonth(),list=shopping(days);
@@ -244,7 +246,7 @@ function vPlan(){
   const rs=S.recipes.filter(r=>r.name.toLowerCase().includes(ui.q.toLowerCase()));
   return `<div class="bar"><h1>Меню</h1><span class="grow"></span><button class="${ui.edit?'pri':''}" data-editplan>${ui.edit?'Сохранить и выйти':'Редактировать меню'}</button></div>${periodBar()}<div class="layout${ui.edit?' editing':''}"><div class="dscroll"><div class="days">${days.map(d=>{const k=iso(d),p=S.plan[k]||{};
     return `<div class="day${k===today?' today':''}${ui.mode==='month'&&d.getMonth()!==mon?' out':''}"><div class="dh">${d.getDate()} <small>${WD[(d.getDay()+6)%7]}</small></div>
-    ${MEALS.map(([m,l,c])=>`<div class="ml"><i style="background:${c}"></i>${l}</div><div class="slot" data-slot="${k}|${m}">${(p[m]||[]).map((id,i)=>{const r=recipe(id);return r?chip(r,m,`${k}|${m}|${i}`):''}).join('')}${ui.edit?`<button class="add" data-pick="${k}|${m}" aria-label="Добавить ${l.toLowerCase()}">+</button>`:''}</div>`).join('')}</div>`}).join('')}</div></div>
+    ${MEALS.map(([m,l,c])=>`<div class="ml"><i style="background:${c}"></i>${l}</div><div class="slot" data-slot="${k}|${m}">${(p[m]||[]).map((id,i)=>{const c=id[0]==='^',r=recipe(c?id.slice(1):id);return r?chip(r,m,`${k}|${m}|${i}`,c):''}).join('')}${ui.edit?`<button class="add" data-pick="${k}|${m}" aria-label="Добавить ${l.toLowerCase()}">+</button>`:''}</div>`).join('')}</div>`}).join('')}</div></div>
   <aside class="rail">${ui.edit?`<div class="box"><h2>Мои рецепты</h2><p class="meta">Перетащите на день или нажмите «+» в ячейке.</p>
     <input id="q" placeholder="Поиск" value="${esc(ui.q)}" aria-label="Поиск рецепта" style="width:100%">
     <div class="rlist">${rs.map(r=>chip(r)).join('')||'<span class="meta">Пока нет рецептов</span>'}</div>
@@ -452,6 +454,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-ope
   else if(d.mode){ui.mode=d.mode;render()}
   else if(d.go){ui.tab=d.go;render()}
   else if(d.rm){removeAt(d.rm);save();render()}
+  else if(d.ext){const [k,m,i]=d.ext.split('|'),id=S.plan[k][m][+i].replace(/^\^/,''),nk=iso(addDays(new Date(k+'T12:00'),1)),a=slotArr(nk,m);if(!a.includes('^'+id))a.push('^'+id);save();render()}
   else if(d.pick)pick(d.pick);
   else if(d.put){const [k,m,id]=d.put.split('|');slotArr(k,m).push(id);save();close();render()}
   else if(d.new!==undefined)editRecipe('');
@@ -462,7 +465,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-ope
   else if(d.rs!==undefined)restore(t);
   else if(d.editplan!==undefined){ui.edit=!ui.edit;if(!ui.edit)save();render()}
   else if(d.del){if(t.textContent!=='Точно удалить?'){t.textContent='Точно удалить?';return}
-    S.recipes=S.recipes.filter(r=>r.id!==d.del);for(const p of Object.values(S.plan))for(const m in p)p[m]=p[m].filter(x=>x!==d.del);save();close();render()}
+    S.recipes=S.recipes.filter(r=>r.id!==d.del);for(const p of Object.values(S.plan))for(const m in p)p[m]=p[m].filter(x=>x!==d.del&&x!=='^'+d.del);save();close();render()}
   else if(d.close!==undefined)close();
   else if(d.addi!==undefined)$('#ings').insertAdjacentHTML('beforeend',ingRow());
   else if(d.addg!==undefined){$('#ings').insertAdjacentHTML('beforeend',grpRow('')+ingRow());[...$('#ings').querySelectorAll('[data-g]')].at(-1).focus()}
@@ -488,7 +491,7 @@ document.addEventListener('dragover',e=>{const s=e.target.closest?.('.slot');if(
 document.addEventListener('dragleave',e=>e.target.closest?.('.slot')?.classList.remove('over'));
 document.addEventListener('drop',e=>{const s=e.target.closest?.('.slot');if(!s||!ui.edit)return;e.preventDefault();
   let p;try{p=JSON.parse(e.dataTransfer.getData('text/plain'))}catch{return}
-  if(!recipe(p.rid))return;const [k,m]=s.dataset.slot.split('|');
+  if(!recipe(p.rid.replace(/^\^/,'')))return;const [k,m]=s.dataset.slot.split('|');
   if(p.from&&!e.altKey)removeAt(p.from); // Alt = copy instead of move
   slotArr(k,m).push(p.rid);save();render()});
 
